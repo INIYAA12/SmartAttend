@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">{{ title }} — result</h4>
+  <a href="{{ back }}" class="btn btn-sm btn-outline-secondary">Back</a>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-sm-4"><div class="panel text-center"><div class="display-6 text-success">{{ created_count }}</div><div class="text-muted small">{{ created_label or 'imported' }}</div></div></div>
+  <div class="col-sm-4"><div class="panel text-center"><div class="display-6 {{ 'text-danger' if errors else 'text-muted' }}">{{ errors|length }}</div><div class="text-muted small">rows rejected</div></div></div>
+  {% if skipped_count is defined and skipped_count is not none %}<div class="col-sm-4"><div class="panel text-center"><div class="display-6 text-secondary">{{ skipped_count }}</div><div class="text-muted small">already existed / unchanged</div></div></div>{% endif %}
+</div>
+{% if note %}<div class="alert alert-info small">{{ note }}</div>{% endif %}
+
+{% if credentials %}
+<div class="panel mb-3 border-warning">
+  <div class="d-flex justify-content-between align-items-center">
+    <h6 class="mb-0">New teacher logins — shown only once</h6>
+    <button class="btn btn-sm btn-warning" id="dlCreds" type="button">Download credentials CSV</button>
+  </div>
+  <p class="small text-muted mt-2 mb-2">Temporary passwords are not stored anywhere readable. Download this list now and hand each teacher their login. They must change the password at first sign-in.</p>
+  <table class="table table-sm mb-0" id="credTable">
+    <thead><tr><th>Name</th><th>Email</th><th>Username</th><th>Temporary password</th></tr></thead>
+    <tbody>{% for c in credentials %}<tr><td>{{ c.name }}</td><td>{{ c.email }}</td><td><code>{{ c.username }}</code></td><td><code>{{ c.password }}</code></td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if created_rows %}
+<div class="panel mb-3"><h6>{{ created_label_title or 'Created' }}</h6>
+  <div style="max-height:320px;overflow:auto"><table class="table table-sm mb-0">
+    <thead><tr>{% for c in created_cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in created_rows %}<tr>{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
+{% if errors %}
+<div class="panel"><h6 class="text-danger">Rejected rows (fix these in your file and upload them again)</h6>
+  <table class="table table-sm mb-0">
+    <thead><tr><th style="width:80px">Line</th><th>Row</th><th>Problem</th></tr></thead>
+    <tbody>{% for e in errors %}<tr><td>{{ e.line }}</td><td>{{ e.ref }}</td><td>{{ e.problem }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if credentials %}
+<script>
+document.getElementById('dlCreds').addEventListener('click', function () {
+  var rows = [['name','email','username','temporary_password']];
+  document.querySelectorAll('#credTable tbody tr').forEach(function (tr) {
+    rows.push(Array.from(tr.children).map(function (td) { return td.textContent.trim(); }));
+  });
+  var csv = rows.map(function (r) { return r.map(function (c) { return '"' + c.replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+  a.download = 'teacher_credentials.csv'; a.click();
+});
+</script>{% endif %}{% endblock %}

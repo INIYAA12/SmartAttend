@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Teacher Mapping{% endblock %}
+{% block content %}
+<h4 class="mb-1">Teacher ↔ Course Mapping</h4>
+<p class="text-muted small mb-3">Upload one CSV of who teaches what. A login is created automatically for every new teacher, and each teacher will only see their own courses and the students of those classes.</p>
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="panel">
+      <h6>Upload mapping CSV</h6>
+      <form method="POST" action="{{ url_for('hod.upload') }}" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="csv_file" accept=".csv" class="form-control form-control-sm mb-2" required>
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="replace" value="1" id="replace">
+          <label class="form-check-label small" for="replace">Replace existing assignments of the teachers in this file</label></div>
+        <button class="btn btn-primary w-100 btn-sm">Upload &amp; create logins</button>
+      </form>
+      <div class="form-text mt-2">Columns: <code>teacher_name, teacher_email, subject_code, department, year, section</code>.
+        One row per teacher + course + class. Subject codes must already exist in Syllabus Management.
+        <a href="{{ url_for('hod.template') }}">Download template</a></div>
+    </div>
+  </div>
+  <div class="col-lg-8">
+    <div class="panel">
+      <h6>Teachers ({{ teachers|length }})</h6>
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Teacher</th><th>Login</th><th>Courses &amp; classes</th><th></th></tr></thead>
+        <tbody>
+          {% for t in teachers %}
+          <tr>
+            <td>{{ t.name }}<div class="small text-muted">{{ t.email or '' }}</div></td>
+            <td><code>{{ t.username }}</code>{% if t.pending %}<div class="small text-warning">password not changed yet</div>{% endif %}</td>
+            <td>
+              {% for a in t.assignments %}
+              <form method="POST" action="{{ url_for('hod.delete_assignment', assignment_id=a.assignment_id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <span class="badge bg-light text-dark border">{{ a.subject_code }} · {{ a.department }} {{ a.year }}{{ a.section }}
+                  <button class="btn btn-link btn-sm p-0 ms-1 text-danger" title="Remove" onclick="return confirm('Remove this assignment?')">×</button></span></form>
+              {% else %}<span class="text-muted small">no courses assigned</span>{% endfor %}
+            </td>
+            <td class="text-end">
+              <form method="POST" action="{{ url_for('hod.reset_teacher_password', user_id=t.id) }}" onsubmit="return confirm('Generate a new temporary password for {{ t.username }}?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn btn-sm btn-outline-secondary">Reset password</button></form>
+            </td>
+          </tr>
+          {% else %}<tr><td colspan="4" class="text-muted text-center py-4">No teachers yet — upload a mapping CSV.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

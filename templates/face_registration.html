@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Face Registration{% endblock %}
+{% block content %}
+<h4 class="mb-3">Register Student Face</h4>
+<div class="row g-3">
+  <div class="col-md-5">
+    <div class="panel">
+      <label class="form-label">Select Student</label>
+      <select id="studentSelect" class="form-select mb-3">
+        <option value="">-- choose a student --</option>
+        {% for s in students %}<option value="{{ s['student_id'] }}">{{ s['name'] }} ({{ s['student_id'] }}) {% if s['face_registered'] %}— registered{% endif %}</option>{% endfor %}
+      </select>
+      <button id="startBtn" class="btn btn-primary w-100" disabled>Start Capture</button>
+    </div>
+    <div class="panel">
+      <h6>Train Recognizer</h6>
+      <form method="POST" action="{{ url_for('face.train_recognizer_route') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-outline-primary w-100">Train / Retrain Recognizer</button></form>
+    </div>
+  </div>
+  <div class="col-md-7">
+    <div class="panel">
+      <div id="cameraArea" class="position-relative text-center text-muted" style="border:1px dashed #ccc; border-radius:8px; min-height:240px; overflow:hidden; background:#111;">
+        <video id="cam" playsinline muted class="w-100 d-none" style="display:block;"></video>
+        <canvas id="overlay" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events:none;"></canvas>
+        <div id="camHint" class="py-5" style="color:#bbb;">Select a student and click "Start Capture".</div>
+      </div>
+      <div id="camMsg" class="small mt-2 text-muted"></div>
+      <div id="progressArea" class="mt-3 d-none">
+        <div class="progress" style="height:22px;"><div id="progressBar" class="progress-bar" style="width:0%">0%</div></div>
+        <p id="progressText" class="text-muted mt-2 mb-0"></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+
+// ---- browser camera helper (shared by registration + live attendance) ----
+function makeBrowserCamera({video, canvas, onResult, onError, maxFps = 4, width = 640}) {
+  const grab = document.createElement('canvas');
+  let stream = null, running = false;
+  async function open() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('This browser can\'t open the camera here. Camera access needs HTTPS (or localhost) and a modern browser.');
+    }
+    stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: 'user'}, audio: false});
+    video.srcObject = stream;
+    await video.play();
+  }
+  function draw(overlay) {
+    const ctx = canvas.getContext('2d');
+    canvas.width = video.clientWidth; canvas.height = video.clientHeight;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!overlay) return;
+    const sx = canvas.width / overlay.frame_w, sy = canvas.height / overlay.frame_h;
+    ctx.lineWidth = 3; ctx.strokeStyle = overlay.color; ctx.strokeRect(overlay.x * sx, overlay.y * sy, overlay.w * sx, overlay.h * sy);
+    if (overlay.label) {
+      ctx.font = '600 15px sans-serif';
+      const tw = ctx.measureText(overlay.label).width + 10, ty = Math.max(overlay.y * sy - 24, 0);
+      ctx.fillStyle = overlay.color; ctx.fillRect(overlay.x * sx, ty, tw, 22);
+      ctx.fillStyle = '#fff'; ctx.fillText(overlay.label, overlay.x * sx + 5, ty + 16);
+    }
+  }
+  async function loop() {
+    const minGap = 1000 / maxFps;
+    while (running) {
+      const t0 = performance.now();
+      try {
+        const vw = video.videoWidth, vh = video.videoHeight;
+        if (vw) {
+          grab.width = width; grab.height = Math.round(width * vh / vw);
+          grab.getContext('2d').drawImage(video, 0, 0, grab.width, grab.height);
+          const blob = await new Promise(r => grab.toBlob(r, 'image/jpeg', 0.8));
+          const res = await fetch('/face/frame', {method: 'POST', headers: {'X-CSRF-Token': CSRF, 'Content-Type': 'image/jpeg'}, body: blob});
+          const data = await res.json();
+          if (!data.ok) { running = false; draw(null); onError(data.error || 'Camera session ended.'); break; }
+          draw(data.overlay); onResult(data);
+        }
+      } catch (e) { running = false; onError('Connection problem: ' + e.message); break; }
+      const wait = minGap - (performance.now() - t0);
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    }
+  }
+  return {
+    async start() { await open(); running = true; loop(); },
+    stop() { running = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; draw(null); },
+    get running() { return running; }
+  };
+}
+
+const studentSelect = document.getElementById('studentSelect');
+const startBtn = document.getElementById('startBtn');
+const progressArea = document.getElementById('progressArea');
+const progressBar = document.getElementById('progressBar');
+const progressText = document.getElementById('progressText');
+const video = document.getElementById('cam'), overlayCanvas = document.getElementById('overlay');
+const camHint = document.getElementById('camHint'), camMsg = document.getElementById('camMsg');
+let cam = null;
+
+studentSelect.addEventListener('change', () => { startBtn.disabled = !studentSelect.value; });
+
+function finish() {
+  if (cam) cam.stop();
+  startBtn.disabled = !studentSelect.value; studentSelect.disabled = false; startBtn.textContent = 'Start Capture';
+}
+
+startBtn.addEventListener('click', async () => {
+  const studentId = studentSelect.value;
+  if (!studentId) return;
+  startBtn.disabled = true; studentSelect.disabled = true; startBtn.textContent = 'Starting...';
+  const res = await fetch('/face/register/start', {method: 'POST', headers: {'X-CSRF-Token': CSRF, 'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({student_id: studentId})});
+  if (!res.ok) { progressArea.classList.remove('d-none'); progressText.textContent = 'Could not start capture.'; finish(); return; }
+  progressArea.classList.remove('d-none');
+  cam = makeBrowserCamera({video, canvas: overlayCanvas, maxFps: 4,
+    onError: msg => { progressText.textContent = 'Error: ' + msg; finish(); },
+    onResult: d => {
+      const st = d.status, pct = st.target ? Math.round((st.count / st.target) * 100) : 0;
+      progressBar.style.width = pct + '%'; progressBar.textContent = pct + '%';
+      let text = `${st.count} / ${st.target} samples captured`;
+      if (st.last_det_score !== null && st.last_det_score !== undefined) text += ` — confidence: ${st.last_det_score.toFixed(2)}`;
+      progressText.textContent = text; camMsg.textContent = d.message || '';
+      if (st.error) { progressText.textContent = 'Error: ' + st.error; finish(); }
+      else if (st.done) { progressText.textContent += ' — Complete! Face gallery updated automatically.'; finish(); setTimeout(() => location.reload(), 2500); }
+    }});
+  try {
+    await cam.start();
+    video.classList.remove('d-none'); camHint.classList.add('d-none');
+    startBtn.textContent = 'Capturing...';
+  } catch (e) {
+    progressText.textContent = 'Camera error: ' + (e.name === 'NotAllowedError' ? 'permission denied — allow camera access in the browser and try again.' : e.message);
+    await fetch('/face/stop', {method: 'POST', headers: {'X-CSRF-Token': CSRF}});
+    finish();
+  }
+});
+window.addEventListener('beforeunload', () => { if (cam) cam.stop(); });
+</script>
+{% endblock %}

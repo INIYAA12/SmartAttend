@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Add Student' if mode == 'add' else 'Edit Student' }}{% endblock %}
+{% block content %}
+<h4 class="mb-3">{{ 'Add Student' if mode == 'add' else 'Edit Student' }}</h4>
+<div class="panel" style="max-width: 640px;">
+  {% if mode == 'edit' %}
+  <div class="alert alert-secondary py-2 small">Student ID <strong>{{ student['student_id'] }}</strong> · Roll No. <strong>{{ student['roll_number'] or '—' }}</strong>
+    — both are generated automatically (roll numbers stay alphabetical within the class).</div>
+  {% else %}
+  <div class="alert alert-secondary py-2 small">Student ID and roll number are generated automatically (alphabetical within the class).</div>
+  {% endif %}
+  <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3"><label class="form-label">Name *</label>
+      <input type="text" name="name" class="form-control" value="{{ student['name'] or '' }}" required minlength="2" maxlength="100"
+             pattern="[A-Za-z][A-Za-z .'\-]*" title="Letters, spaces, . ' - only (no digits)"></div>
+    <div class="row">
+      <div class="col-md-6 mb-3"><label class="form-label">Department *</label>
+        <input type="text" name="department" class="form-control" list="dept-list" value="{{ student['department'] or '' }}" required
+               maxlength="60" pattern="[A-Za-z][A-Za-z &amp;.\-]*" title="Letters only (no digits)">
+        <datalist id="dept-list">{% for d in departments %}<option value="{{ d }}">{% endfor %}</datalist></div>
+      <div class="col-md-6 mb-3"><label class="form-label">Year *</label>
+        <select name="year" class="form-select" required><option value="">Select…</option>
+          {% for y in ['1','2','3','4'] %}<option value="{{ y }}" {{ 'selected' if student['year'] == y }}>{{ y }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row">
+      <div class="col-md-6 mb-3"><label class="form-label">Section *</label>
+        <input type="text" name="section" class="form-control" value="{{ student['section'] or '' }}" required maxlength="2" pattern="[A-Za-z]{1,2}" title="1–2 letters, e.g. A"></div>
+      <div class="col-md-6 mb-3"><label class="form-label">Semester *</label>
+        <select name="semester" class="form-select" required><option value="">Select…</option>
+          {% for n in range(1, 9) %}<option value="{{ n }}" {{ 'selected' if student['semester'] == n|string }}>{{ n }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="mb-3"><label class="form-label">Email *</label>
+      <input type="email" name="email" class="form-control" value="{{ student['email'] or '' }}" required maxlength="120"></div>
+    <div class="mb-3"><label class="form-label">CGPA (0-10, optional)</label>
+      <input type="text" inputmode="decimal" name="previous_gpa" class="form-control" pattern="\d{1,2}(\.\d{1,2})?" title="Numbers only, e.g. 8.4"
+             value="{{ student['previous_gpa'] if student['previous_gpa'] is not none else '' }}">
+      <div class="form-text">Leave empty for new admissions. Used as one of the three prediction features.</div>
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a href="{{ url_for('students.list_students') }}" class="btn btn-outline-secondary">Cancel</a>
+  </form>
+</div>
+{% endblock %}

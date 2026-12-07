@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Syllabus Management{% endblock %}
+{% block content %}
+<h4 class="mb-3">Syllabus Management</h4>
+{% if scoped %}<div class="alert alert-info py-2 small">Showing only the courses assigned to you.</div>{% endif %}
+<p class="text-muted" style="max-width:640px;">
+  Register a subject once here — it becomes available everywhere a subject
+  is needed (Academic Data marks entry, Live Attendance), for every
+  section. No need to re-create the same subject per section.
+</p>
+
+<div class="row g-3">
+  {% if session.get('role') in ('admin', 'hod') %}
+  <div class="col-md-4">
+    <div class="panel">
+      <h6>Add Subject</h6>
+      <form method="POST" action="{{ url_for('syllabus.add_subject') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-2">
+          <label class="form-label">Subject Code</label>
+          <input type="text" name="subject_code" class="form-control" placeholder="e.g. CS309" required maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9\-_.]{1,19}">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Subject Name</label>
+          <input type="text" name="subject_name" class="form-control" placeholder="e.g. Deep Learning" required maxlength="120">
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Add Subject</button>
+      </form>
+    </div>
+    <div class="panel">
+      <h6>Import from CSV</h6>
+      <form method="POST" action="{{ url_for('syllabus.import_subjects') }}" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="csv_file" accept=".csv" class="form-control form-control-sm mb-2" required>
+        <button type="submit" class="btn btn-outline-primary w-100 btn-sm">Upload CSV</button>
+      </form>
+      <div class="form-text">Columns: <code>subject_code, subject_name</code>.
+        <a href="{{ url_for('syllabus.subject_template') }}">Download template</a></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="{{ 'col-md-8' if session.get('role') in ('admin', 'hod') else 'col-md-12' }}">
+    <div class="panel">
+      <h6>{{ 'Your Courses' if scoped else 'Registered Subjects' }}</h6>
+      <table class="table table-sm table-hover">
+        <thead><tr><th>Code</th><th>Subject Name</th><th>Added</th>{% if session.get('role') == 'admin' %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for s in subjects %}
+          <tr>
+            <td>{{ s['subject_code'] }}</td>
+            <td>{{ s['subject_name'] }}</td>
+            <td>{{ s['created_at'][:10] }}</td>
+            {% if session.get('role') == 'admin' %}
+            <td class="text-end">
+              <form method="POST" action="{{ url_for('syllabus.delete_subject', subject_id=s['id']) }}"
+                    onsubmit="return confirm('Delete {{ s['subject_name'] }}? Only allowed if it has no marks/attendance recorded yet.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+              </form>
+            </td>
+            {% endif %}
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="text-muted text-center py-4">No subjects registered yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
